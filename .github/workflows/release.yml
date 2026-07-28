@@ -1,0 +1,129 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+    branches: [development]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      # Replace this step if __APP_NAME__ ships as something other than a
+      # Python wheel/sdist -- e.g. PyInstaller binaries per OS (see
+      # wildintel-trapverify's release.yml for that pattern), or a Docker
+      # image pushed to a registry.
+      - name: Build wheel + sdist
+        run: uv build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/*
+
+  release:
+    name: Publish release
+    needs: [build]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/development'
+    permissions:
+      contents: write
+    steps:
+      # For a tag push, check out `development` (not the tag) so CHANGELOG.md
+      # can be promoted and committed straight back to it. `development` is
+      # expected to be what the tag was actually cut from.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ startsWith(github.ref, 'refs/tags/') && 'development' || github.ref }}
+          fetch-depth: 0
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Resolve version, date, and previous tag
+        id: relver
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          PREV_TAG=$(git tag --sort=-creatordate | grep -E '^v[0-9]' | grep -vx "${GITHUB_REF_NAME}" | head -n1 || true)
+          echo "prev_tag=$PREV_TAG" >> "$GITHUB_OUTPUT"
+          echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Promote "Upcoming release" to a dated, versioned CHANGELOG entry
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          python3 .github/scripts/promote_changelog.py \
+            --version "${{ steps.relver.outputs.version }}" \
+            --tag-name "${{ github.ref_name }}" \
+            --date "${{ steps.relver.outputs.date }}" \
+            --repo "${{ github.repository }}" \
+            --prev-tag "${{ steps.relver.outputs.prev_tag }}" \
+            --notes-out release_notes.txt
+
+      - name: Update CITATION.cff version and date
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          if [ -f CITATION.cff ]; then
+            python3 .github/scripts/update_citation.py \
+              --version "${{ steps.relver.outputs.version }}" \
+              --date "${{ steps.relver.outputs.date }}"
+          fi
+
+      - name: Commit and push the promoted CHANGELOG.md / CITATION.cff to development
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md
+          if [ -f CITATION.cff ]; then
+            git add CITATION.cff
+          fi
+          git commit -m "docs: promote Upcoming release to ${{ github.ref_name }} in CHANGELOG.md and CITATION.cff"
+          git push origin HEAD:development
+
+      - name: Create stable release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          body_path: release_notes.txt
+
+      - name: Force-move dev tag
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/development'
+        run: |
+          git tag -f dev
+          git push origin dev --force
+
+      - name: Build dev release notes
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/development'
+        run: |
+          {
+            echo "Development build -- not for production use."
+            echo "Built from commit \`${{ github.sha }}\` on branch \`${{ github.ref_name }}\`."
+            echo ""
+            echo "---"
+            echo ""
+            awk '/^## Upcoming release/{found=1; next} found && /^## /{exit} found{print}' CHANGELOG.md
+          } > dev_release_notes.txt
+
+      - name: Create dev pre-release
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/development'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dev
+          name: Dev build (${{ github.sha }})
+          prerelease: true
+          make_latest: false
+          files: release-assets/*
+          body_path: dev_release_notes.txt

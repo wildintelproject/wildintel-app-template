@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "__APP_NAME__"
+abstract: "__APP_DESCRIPTION__"
+type: software
+authors:
+  - name: "WildINTEL Consortium"
+    website: "https://wildintel.eu/"
+version: 0.1.0
+date-released: "__RELEASE_DATE__"
+url: "https://wildintel.eu/"
+repository-code: "https://github.com/__GITHUB_ORG__/__REPO_NAME__"
+license: GPL-3.0-or-later
+keywords:
+  - WildINTEL
+  - camera-trap
+  - biodiversity-monitoring
+  - wildlife-ecology

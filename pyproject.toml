@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=70"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+py-modules = ["cli"]
+packages = ["__PACKAGE_NAME__"]
+# Package-specific (not a root-level `package-dir = {"" = "src"}`): a
+# root-level remap also redirects where setuptools looks for `py-modules`
+# above, and a clean single-root src/ layout makes setuptools use a
+# .pth-only editable install that never adds the project root (and thus
+# cli.py) to sys.path -- either way `cli` stops being importable.
+package-dir = { "__PACKAGE_NAME__" = "src/__PACKAGE_NAME__" }
+
+[project]
+name = "__APP_SLUG__"
+version = "0.1.0"
+description = "__APP_DESCRIPTION__"
+readme = "README.md"
+license = "GPL-3.0-or-later"
+requires-python = ">=3.11"
+dependencies = [
+    # Runtime dependencies go here.
+]
+
+[project.scripts]
+cli = "cli:app"
+# Uncomment and rename if the app itself should also be runnable as its own
+# command (as opposed to only through `cli`), e.g.:
+# __APP_SLUG__ = "__PACKAGE_NAME__.main:app"
+
+# Only needed if this app depends on another WildINTEL project that isn't
+# published to PyPI yet -- delete this whole table otherwise. Example:
+# [tool.uv.sources]
+# wildintel-trapper-sdk = { git = "https://github.com/wildintelproject/wildintelproject-trapper-sdk", tag = "v0.1.0" }
+
+[dependency-groups]
+dev = [
+    "mike>=2.1.0",
+    "mkdocs>=1.6.1",
+    "mkdocs-material>=9.7.6",
+    "pytest>=8.0",
+    "rich>=13.0",
+    "typer>=0.15",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/unit", "tests/integration"]

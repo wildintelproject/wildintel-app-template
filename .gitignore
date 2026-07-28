@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+
+# Node (delete if this app has no frontend/)
+node_modules/
+
+# Build / dist output
+build/
+dist/
+*.spec
+
+# MkDocs build output
+site/
+
+# Env files
+.env
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+
+# Local assistant config (delete if not using Claude Code)
+/.claude/
